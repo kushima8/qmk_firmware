@@ -94,30 +94,30 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // Types
 
 enum gbc_keycodes {
-    REC_RST  = QK_KB_0, // GBC configuration: reset to default
-    REC_SAVE = QK_KB_1, // GBC configuration: save to EEPROM
+    BALL_CFG_RST  = QK_KB_0, // GBC configuration: reset to default
+    BALL_CFG_SAVE = QK_KB_1, // GBC configuration: save to EEPROM
 
-    CPI_I100 = QK_KB_2, // CPI +100 CPI
-    CPI_D100 = QK_KB_3, // CPI -100 CPI
-    CPI_I1K  = QK_KB_4, // CPI +1000 CPI
-    CPI_D1K  = QK_KB_5, // CPI -1000 CPI
+    CPI_I100      = QK_KB_2, // CPI +100 CPI
+    CPI_D100      = QK_KB_3, // CPI -100 CPI
+    CPI_I1K       = QK_KB_4, // CPI +1000 CPI
+    CPI_D1K       = QK_KB_5, // CPI -1000 CPI
 
     // In scroll mode, motion from primary trackball is treated as scroll
     // wheel.
-    SCRL_TO  = QK_KB_6, // Toggle scroll mode
-    SCRL_MO  = QK_KB_7, // Momentary scroll mode
-    SCRL_DVI = QK_KB_8, // Increment scroll divider
-    SCRL_DVD = QK_KB_9, // Decrement scroll divider
+    SCRL_TO       = QK_KB_6, // Toggle scroll mode
+    SCRL_MO       = QK_KB_7, // Momentary scroll mode
+    SCRL_DVI      = QK_KB_8, // Increment scroll divider
+    SCRL_DVD      = QK_KB_9, // Decrement scroll divider
 
-    SSNP_VRT = QK_KB_13, // Set scroll snap mode as vertical
-    SSNP_HOR = QK_KB_14, // Set scroll snap mode as horizontal
-    SSNP_FRE = QK_KB_15, // Set scroll snap mode as disable (free scroll)
+    SCRL_SNAP_VRT = QK_KB_13, // Set scroll snap mode as vertical
+    SCRL_SNAP_HOR = QK_KB_14, // Set scroll snap mode as horizontal
+    SCRL_SNAP_FRE = QK_KB_15, // Set scroll snap mode as disable (free scroll)
 
     // Auto mouse layer control keycodes.
     // Only works when POINTING_DEVICE_AUTO_MOUSE_ENABLE is defined.
-    AML_TO   = QK_KB_10, // Toggle automatic mouse layer
-    AML_I50  = QK_KB_11, // Increment automatic mouse layer timeout
-    AML_D50  = QK_KB_12, // Decrement automatic mouse layer timeout
+    AML_TO        = QK_KB_10, // Toggle automatic mouse layer
+    AML_I50       = QK_KB_11, // Increment automatic mouse layer timeout
+    AML_D50       = QK_KB_12, // Decrement automatic mouse layer timeout
 
     // User customizable 32 keycodes.
     GBC_SAFE_RANGE = QK_USER_0,
@@ -132,7 +132,7 @@ enum gbc_keycodes {
  *   [2] amlto (0 = 既定値, それ以外 (amlto+1)*50 ms)
  *   [3] 予約
  * 旧レイアウトとは互換がないため、更新後にトラックボール設定は
- * 一度既定値に戻る (REC_SAVE で保存し直す)。 */
+ * 一度既定値に戻る (BALL_CFG_SAVE で保存し直す)。 */
 typedef union {
     uint32_t raw;
     struct {
@@ -208,7 +208,7 @@ void gbc_on_apply_motion_to_mouse_scroll(gbc_motion_t *m, report_mouse_t *r, boo
 /// Call it from keyboard_post_init_kb().
 void gbc_keyboard_post_init(void);
 
-/// gbc_process_record handles the trackball keycodes (REC_RST .. SSNP_FRE).
+/// gbc_process_record handles the trackball keycodes (BALL_CFG_RST .. SCRL_SNAP_FRE).
 /// Call it from process_record_kb() after process_record_user(); it returns
 /// false when the keycode was consumed.
 bool gbc_process_record(uint16_t keycode, keyrecord_t *record);
@@ -217,7 +217,7 @@ bool gbc_process_record(uint16_t keycode, keyrecord_t *record);
 // Public API functions
 
 /// gbc_send_status types current trackball settings to the host as text.
-/// It is intended for boards without OLED (see CFG_SHOW keycode).
+/// It is intended for boards without OLED (see CONFIG_SHOW keycode).
 /// It prints one item per line (header "GBC24 trackball", cpi, scroll mode,
 /// scroll div, scroll snap, auto mouse, aml timeout, eeprom).
 /// Only characters that are identical on US and JIS layouts are used.

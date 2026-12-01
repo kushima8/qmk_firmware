@@ -262,9 +262,9 @@ static struct {
     uint16_t   span_yn;
     uint16_t   span_yp;
 
-    /* キャリブレーション (JOY_CALIB キー) */
+    /* キャリブレーション (JOY_CALIBRATION キー) */
     uint8_t    cal_phase;      /* JOY_CAL_PHASE_* */
-    uint8_t    cal_result;     /* JOY_CAL_RESULT_* (CFG_SHOW 表示用) */
+    uint8_t    cal_result;     /* JOY_CAL_RESULT_* (CONFIG_SHOW 表示用) */
     bool       cal_saved;      /* EEPROM の実測値を使用中 */
     bool       cal_span_saved; /* 端も実測値 (false なら中心の参照値のみ保存、端は既定値) */
     uint16_t   cal_done_at;    /* 直前の確定/失敗/リセット時刻 (OLED 表示用) */
@@ -272,10 +272,10 @@ static struct {
                                 * timer_elapsed() は 16bit で約 65 秒ごとに巻き戻るため、
                                 * 時刻比較だけで判定すると 65 秒おきに結果が再表示される */
     bool       cal_moved;      /* 可動域フェーズ中にスティックが動いた */
-    bool       cal_key_held;   /* JOY_CALIB 押下中 (長押し判定用) */
+    bool       cal_key_held;   /* JOY_CALIBRATION 押下中 (長押し判定用) */
     bool       cal_key_long;   /* 長押しリセット済み (離したときの短押し動作を抑止) */
     uint16_t   cal_at;         /* フェーズ開始時刻 */
-    uint16_t   cal_key_at;     /* JOY_CALIB 押下時刻 (長押し判定用) */
+    uint16_t   cal_key_at;     /* JOY_CALIBRATION 押下時刻 (長押し判定用) */
     uint16_t   cal_n;          /* 中心サンプル数 */
     int32_t    cal_sum_x;
     int32_t    cal_sum_y;
@@ -850,11 +850,11 @@ void joy_init(void) {
 /* ============================================================
  * キャリブレーション状態機械 (joy_task から 10ms ごとに呼ばれる)
  *
- *   IDLE --JOY_CALIB 短押し--> CENTER (500ms、触らない)
+ *   IDLE --JOY_CALIBRATION 短押し--> CENTER (500ms、触らない)
  *        --自動--> RANGE (回してもらう)
- *        --JOY_CALIB 短押し--> 確定 (動かしていなければ中心のみ保存) → IDLE
+ *        --JOY_CALIBRATION 短押し--> 確定 (動かしていなければ中心のみ保存) → IDLE
  *        --30 秒放置--> 失敗 → IDLE
- *   いつでも JOY_CALIB 2 秒長押し → EEPROM 消去・既定値へ → IDLE
+ *   いつでも JOY_CALIBRATION 2 秒長押し → EEPROM 消去・既定値へ → IDLE
  * ============================================================ */
 
 static void joy_cal_finish(uint8_t result) {
@@ -919,7 +919,7 @@ static void joy_cal_poll(uint16_t x, uint16_t y) {
     }
 }
 
-/* JOY_CALIB 短押し: 開始 / 確定 */
+/* JOY_CALIBRATION 短押し: 開始 / 確定 */
 static void joy_cal_toggle(void) {
     switch (joy.cal_phase) {
         case JOY_CAL_PHASE_IDLE:
@@ -967,7 +967,7 @@ static void joy_cal_toggle(void) {
     }
 }
 
-/* JOY_CALIB 2 秒長押し: 既定値に戻す */
+/* JOY_CALIBRATION 2 秒長押し: 既定値に戻す */
 static void joy_cal_reset(void) {
     joy_cal_erase();
     joy.x_min = JOY_X_MIN;
@@ -1141,7 +1141,7 @@ void joy_deadzone_reset(void) {
 }
 
 /* ============================================================
- * 設定値のテキスト出力 (CFG_SHOW キー用)
+ * 設定値のテキスト出力 (CONFIG_SHOW キー用)
  *
  * snprintf を使うとフラッシュを 1KB 以上消費するため、10 進変換は自前で行う。
  * 出力に使う記号は「US / JIS 配列で同じ位置にあるもの」(空白 , . / - %) のみ。

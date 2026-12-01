@@ -96,14 +96,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
  * 値は 2026-11-05 のキャリブレーション 6 回分の実測 (端はすべて ±3 以内):
  *   X: 248 〜 787、Y: 223 〜 737 (静止位置は X 519〜544、Y 487〜506 でばらつく)
  * 4 つとも未定義にすると 0〜1023 (理論フルスケール) を仮定する。
- * 実機ごとの値は JOY_CALIB で測って EEPROM に保存できる (こちらが優先)。
+ * 実機ごとの値は JOY_CALIBRATION で測って EEPROM に保存できる (こちらが優先)。
  */
 #    define JOY_X_MIN 248
 #    define JOY_X_MAX 787
 #    define JOY_Y_MIN 223
 #    define JOY_Y_MAX 737
 
-/* ---- キャリブレーション値の保存領域 (JOY_CALIB キー) ----
+/* ---- キャリブレーション値の保存領域 (JOY_CALIBRATION キー) ----
  * EEPROM 末尾の JOY_CAL_EEPROM_SIZE バイトを確保する。VIA/Vial のマクロ
  * バッファは末尾まで使う設計なので、DYNAMIC_KEYMAP_EEPROM_MAX_ADDR を
  * 同じ量だけ手前に下げる (マクロバッファが 16 バイト縮むだけで、

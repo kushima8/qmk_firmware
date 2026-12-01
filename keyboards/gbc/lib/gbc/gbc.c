@@ -417,9 +417,9 @@ void gbc_send_status(void) {
     send_string_P(PSTR("auto mouse      n/a\naml timeout     n/a\n"));
 #endif
 
-    // Trackball settings are written to EEPROM only by REC_SAVE.
+    // Trackball settings are written to EEPROM only by BALL_CFG_SAVE.
     send_string_P(is_config_saved() ? PSTR("eeprom          saved\n")
-                                    : PSTR("eeprom          not saved, press REC SAVE\n"));
+                                    : PSTR("eeprom          not saved, press BALL CFG SAVE\n"));
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -548,7 +548,7 @@ bool gbc_process_record(uint16_t keycode, keyrecord_t *record) {
     // process events which works on pressed only.
     if (record->event.pressed) {
         switch (keycode) {
-            case REC_RST:
+            case BALL_CFG_RST:
                 gbc_set_cpi(0);
                 gbc_set_scroll_div(0);
 #ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
@@ -561,7 +561,7 @@ bool gbc_process_record(uint16_t keycode, keyrecord_t *record) {
                 gbc_set_scrollsnap_mode(GBC_SCROLLSNAP_MODE_VERTICAL);
 #endif
                 break;
-            case REC_SAVE: {
+            case BALL_CFG_SAVE: {
                 gbc_config_t c = {
                     .cpi   = gbc.cpi_value,
                     .sdiv  = gbc.scroll_div,
@@ -600,13 +600,13 @@ bool gbc_process_record(uint16_t keycode, keyrecord_t *record) {
                 break;
 
 #if GBC_SCROLLSNAP_ENABLE == 2
-            case SSNP_HOR:
+            case SCRL_SNAP_HOR:
                 gbc_set_scrollsnap_mode(GBC_SCROLLSNAP_MODE_HORIZONTAL);
                 break;
-            case SSNP_VRT:
+            case SCRL_SNAP_VRT:
                 gbc_set_scrollsnap_mode(GBC_SCROLLSNAP_MODE_VERTICAL);
                 break;
-            case SSNP_FRE:
+            case SCRL_SNAP_FRE:
                 gbc_set_scrollsnap_mode(GBC_SCROLLSNAP_MODE_FREE);
                 break;
 #endif

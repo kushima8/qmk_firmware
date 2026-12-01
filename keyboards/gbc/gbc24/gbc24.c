@@ -108,7 +108,7 @@ void bootmagic_lite(void) {
  * gbc_on_apply_motion_to_mouse_move() で行う。キーボード側では何もしない。 */
 
 /* ============================================================
- * 設定値のテキスト出力 (CFG_SHOW)
+ * 設定値のテキスト出力 (CONFIG_SHOW)
  *
  * OLED が無い個体でも現在の設定を確認できるよう、設定値を
  * キー入力としてホストへタイプする (1 項目 1 行、Enter で改行)。
@@ -199,14 +199,14 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
         return false;
     }
 #ifdef GBC_CORE_ENABLE
-    /* トラックボール用キーコード (REC_RST 〜 SSNP_FRE) */
+    /* トラックボール用キーコード (BALL_CFG_RST 〜 SCRL_SNAP_FRE) */
     if (!gbc_process_record(keycode, record)) {
         return false;
     }
 #endif
 #ifdef JOYSTICK_ENABLE
     /* 長押し判定のため press / release の両方を渡す */
-    if (keycode == JOY_CALIB) {
+    if (keycode == JOY_CALIBRATION) {
         joy_calib_key(record->event.pressed);
         return false;
     }
@@ -224,7 +224,7 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
         case JOY_DZ_DN:  joy_deadzone_down();            return false;
         case JOY_DZ_RST: joy_deadzone_reset();           return false;
 #endif
-        case CFG_SHOW:   send_config_status();           return false;
+        case CONFIG_SHOW: send_config_status();          return false;
         default: break;
     }
     return true;

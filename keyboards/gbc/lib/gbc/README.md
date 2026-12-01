@@ -9,17 +9,17 @@ The direction of restriction can be changed using special key codes.
 You can also release this restriction.
 It is called "scroll snap mode".
 The current mode is displayed on the OLED (`SN:V` / `SN:H` / `SN:F` line, see `oled_render_trackball()` in keymap.c).
-It can also be checked as text with the `CFG_SHOW` key code (`scroll snap` line).
+It can also be checked as text with the `CONFIG_SHOW` key code (`scroll snap` line).
 
 There are 3 modes for scroll snap.
 
-1. Vertical (default): key code is `SSNP_VRT`, indicated as `SN:V`.
-2. Horizontal: key code is `SSNP_HOR`, indicated as `SN:H`.
-3. Free: key code is `SSNP_FRE`, indicated as `SN:F`.
+1. Vertical (default): key code is `SCRL_SNAP_VRT`, indicated as `SN:V`.
+2. Horizontal: key code is `SCRL_SNAP_HOR`, indicated as `SN:H`.
+3. Free: key code is `SCRL_SNAP_FRE`, indicated as `SN:F`.
 
 The scroll snap mode at startup is vertical,
-but you can change it by saving the current mode with `REC_SAVE`.
-`REC_RST` also resets the scroll snap mode to vertical.
+but you can change it by saving the current mode with `BALL_CFG_SAVE`.
+`BALL_CFG_RST` also resets the scroll snap mode to vertical.
 
 ## MEMO
 
@@ -41,9 +41,9 @@ please make pull requests to share it us.
 * 水平方向にスナップ
 * スナップしない自由スクロール
 
-以上を `SSNP_VRT`, `SSNP_HOR`, `SSNP_FRE` の独自キーコードを用いて手動で切り替える。
-現在のモードは `REC_SAVE` で EEPROM に保存され、次回起動時に復元される。
-`REC_RST` でスクロールスナップのモードも初期値 (垂直) に戻る。
+以上を `SCRL_SNAP_VRT`, `SCRL_SNAP_HOR`, `SCRL_SNAP_FRE` の独自キーコードを用いて手動で切り替える。
+現在のモードは `BALL_CFG_SAVE` で EEPROM に保存され、次回起動時に復元される。
+`BALL_CFG_RST` でスクロールスナップのモードも初期値 (垂直) に戻る。
 
 #### up to 1.3.2
 
