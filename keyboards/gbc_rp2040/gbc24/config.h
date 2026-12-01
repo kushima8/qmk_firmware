@@ -271,3 +271,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 /* define RP2040 boot	 */
 #define RP2040_BOOTLOADER_DOUBLE_TAP_RESET // Activates the double-tap behavior
 #define RP2040_BOOTLOADER_DOUBLE_TAP_RESET_TIMEOUT 200U // Timeout window in ms in which the double tap can occur.
+
+/* OLED フォント: 英数字と記号 (0x20-0x7E) だけの 95 文字 (gbc24_font.c)。
+ * 4 構成 (QMK/Vial x AVR/RP2040) 共通。AVR 版のフラッシュ節約のため。 */
+#define OLED_FONT_H "keyboards/gbc_rp2040/gbc24/gbc24_font.c"
+#define OLED_FONT_START 0x20
+#define OLED_FONT_END 0x7E

@@ -262,3 +262,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //#endif
 
 #define TAP_CODE_DELAY 5
+
+/* OLED フォント: 英数字と記号 (0x20-0x7E) だけの 95 文字 (gbc24_font.c)。
+ * 4 構成 (QMK/Vial x AVR/RP2040) 共通。AVR 版のフラッシュ節約のため。 */
+#define OLED_FONT_H "keyboards/gbc/gbc24/gbc24_font.c"
+#define OLED_FONT_START 0x20
+#define OLED_FONT_END 0x7E
