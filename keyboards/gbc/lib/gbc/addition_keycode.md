@@ -2,6 +2,7 @@
 
 GBC24で使用できる独自キーコードの一覧です。  
 RemapまたはVIAでキーに割り当ててご使用ください（Vial版のファームウェアをお使いの場合はVialで割り当てます）。  
+※Vial版のファームウェアをお使いの場合、キーに表示される名前が異なります（末尾の「付録：Vial版をお使いの場合」参照）。  
 
 ## 1. ジョイスティック
 
@@ -353,3 +354,48 @@ eeprom          saved
 - 日本語入力がONのままだと、かなに変換されて入力されます。  
 - 出力には、US配列・JIS配列のどちらのPCでも同じ文字になる記号だけを使用しています。  
 - 自動マウスレイヤー（レイヤー3）で押すと、ほかの通常キーと同じくレイヤー3が解除されます。  
+
+## 付録：Vial版をお使いの場合
+
+Remapでは、キーに上の表の「キーコード」の名前がそのまま表示されます。  
+Vialでは、次の短い名前がキーの上に2行で表示されます（例：`BALL_CFG_RST` は `Ball` ／ `Rst`）。  
+機能はRemapで設定した場合と同じです。  
+
+### ジョイスティック
+
+| キーコード | Vialでの表示 |
+|------------|------|
+| `JOY_DIGI` | Joy Digi |
+| `JOY_MOUS` | Joy Mous |
+| `JOY_ANLG` | Joy Anlg |
+| `JOY_SPD_UP` | Joy Spd+ |
+| `JOY_SPD_DN` | Joy Spd- |
+| `JOY_DZ_UP` | Joy DZ+ |
+| `JOY_DZ_DN` | Joy DZ- |
+| `JOY_DZ_RST` | Joy DZRst |
+| `JOY_CALIBRATION` | Joy Calib |
+| `CONFIG_SHOW` | Config Show |
+
+### トラックボール
+
+| キーコード | Vialでの表示 |
+|------------|------|
+| `BALL_CFG_RST` | Ball Rst |
+| `BALL_CFG_SAVE` | Ball Save |
+| `CPI_I100` | CPI +100 |
+| `CPI_D100` | CPI -100 |
+| `CPI_I1K` | CPI +1k |
+| `CPI_D1K` | CPI -1k |
+| `SCRL_TO` | Scrl TO |
+| `SCRL_MO` | Scrl MO |
+| `SCRL_DVI` | Scrl Div+ |
+| `SCRL_DVD` | Scrl Div- |
+| `SCRL_SNAP_VRT` | Snap Vert |
+| `SCRL_SNAP_HOR` | Snap Horz |
+| `SCRL_SNAP_FRE` | Snap Free |
+| `AML_TO` | AML TO |
+| `AML_I50` | AML +50 |
+| `AML_D50` | AML -50 |
+| `CONFIG_SHOW` | Config Show |
+
+表示名は、[JSONフォルダ](https://github.com/kushima8/GBC24/tree/main/JSON)の `vial.json` で決まっています。  
