@@ -122,6 +122,9 @@ static void oled_write_tag_u8(char tag, uint8_t v) {
 static void oled_render_joystick(void) {
     oled_write_ln_P(PSTR(""), false);
     oled_write_ln_P(PSTR("JOY"), false);
+    /* "LAYER" / "TRACK" は 5 文字ちょうどで自動改行 + 改行となり下に 1 行空くため、
+     * 見出しの下の空き方をそろえて JOY の下にも空行を入れる */
+    oled_write_ln_P(PSTR(""), false);
     switch (joy_get_mode()) {
         case JOY_MODE_DIGITAL:
             oled_write_ln_P(PSTR("DIGI"), false);
