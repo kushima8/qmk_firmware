@@ -268,6 +268,17 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #define TAP_CODE_DELAY 5
 
+/* ---- 入力表示アプリ (GBC24 Viewer) 向けの状態応答 ----
+ * 配信画面などに入力を表示する PC アプリが、Raw HID (VIA/Vial と同じ経路) で
+ * キー・ダイヤル・スティック・レイヤー・各種設定を読み取れるようにする。
+ * Vial 版では、入力の状態はアンロック中だけ読める (マトリクステスターと同じ)。
+ * 問い合わせに応答するだけで、アプリを使わない間は何も送らない。
+ * 4 構成 (QMK/Vial x AVR/RP2040) とも同じ内容を返す。
+ * この行をコメントアウトすると機能ごとなくなる (AVR の Vial 版で約 450 バイト減る)。
+ * 仕様は gbc24.h の「GBC24 Viewer プロトコル」を参照。
+ */
+#define GBC24_VIEWER_ENABLE
+
 /* define RP2040 boot	 */
 #define RP2040_BOOTLOADER_DOUBLE_TAP_RESET // Activates the double-tap behavior
 #define RP2040_BOOTLOADER_DOUBLE_TAP_RESET_TIMEOUT 200U // Timeout window in ms in which the double tap can occur.

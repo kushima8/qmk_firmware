@@ -17,6 +17,16 @@
 #include "gbc24.h"
 #include "lib/duplexmatrix/duplexmatrix.h"
 #include "joystick_user.h"
+#if defined(VIA_ENABLE) && defined(GBC24_VIEWER_ENABLE)
+#    include <string.h>
+#    include "via.h"     /* id_unhandled */
+#    include "raw_hid.h" /* raw_hid_send */
+#    include "version.h" /* QMK_BUILDDATE "YYYY-MM-DD-HH:MM:SS" */
+#    ifdef VIAL_ENABLE
+#        include "vial.h" /* vial_unlocked */
+#    endif
+#    define GBC24_VIEWER_ACTIVE
+#endif
 
 #ifdef JOYSTICK_ENABLE
 /* ジョイスティック押し込みスイッチ (config.h の JOY_SW_* 参照)
@@ -194,7 +204,152 @@ void housekeeping_task_kb(void) {
 #endif
 }
 
+#ifdef GBC24_VIEWER_ACTIVE
+/* ============================================================
+ * 入力表示アプリ (GBC24 Viewer) 向けの状態応答
+ * 仕様は gbc24.h の「GBC24 Viewer プロトコル」を参照。
+ *
+ * QMK 版と Vial 版ではベースの QMK が異なり、VIA が知らないコマンドを
+ * キーボード側へ渡す関数が違う (Bootmagic と同じ事情)。
+ *   Vial 版 (VIA プロトコル 9) : raw_hid_receive_kb()。応答は呼び出し元が送る
+ *   QMK 版 (VIA プロトコル 12): via_command_kb()。応答は自分で送って true を返す
+ * 両方を定義しておけば同じソースを共有できる (使われないほうは LTO で消える)。
+ * ============================================================ */
+static uint8_t viewer_enc[2]; /* ダイヤルの累計回数 [0] 時計回り / [1] 反時計回り */
+
+/* QMK_BUILDDATE の pos 文字目から 2 桁の数字を取り出す (コンパイル時に計算される) */
+#    define VIEWER_DATE2(pos) ((uint8_t)((QMK_BUILDDATE[pos] - '0') * 10 + (QMK_BUILDDATE[(pos) + 1] - '0')))
+_Static_assert(sizeof(QMK_BUILDDATE) == 20, "GBC24 Viewer: QMK_BUILDDATE must be YYYY-MM-DD-HH:MM:SS");
+
+#    if defined(__AVR__)
+#        define VIEWER_MCU 0
+#    elif defined(MCU_RP)
+#        define VIEWER_MCU 1
+#    else
+#        define VIEWER_MCU 0xFF
+#    endif
+#    ifdef OLED_ENABLE
+#        define VIEWER_F_OLED 0x01
+#    else
+#        define VIEWER_F_OLED 0
+#    endif
+#    ifdef TAP_DANCE_ENABLE
+#        define VIEWER_F_TD 0x02
+#    else
+#        define VIEWER_F_TD 0
+#    endif
+#    ifndef NO_ACTION_ONESHOT
+#        define VIEWER_F_OSM 0x04
+#    else
+#        define VIEWER_F_OSM 0
+#    endif
+#    ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+#        define VIEWER_F_AML 0x08
+#    else
+#        define VIEWER_F_AML 0
+#    endif
+
+/* Viewer のコマンドなら data に応答を書き込んで true を返す */
+static bool gbc24_viewer_fill(uint8_t *data, uint8_t length) {
+    uint8_t cmd = data[2];
+    if (length < 32 || data[0] != GBC24_VIEWER_ID0 || data[1] != GBC24_VIEWER_ID1 ||
+        cmd < GBC24_VIEWER_CMD_STATE || cmd > GBC24_VIEWER_CMD_INFO) {
+        return false;
+    }
+    memset(data + 3, 0, 32 - 3);
+    data[3] = GBC24_VIEWER_VERSION;
+#    if defined(JOYSTICK_ENABLE)
+    data[4] = 0x01;
+#    elif defined(GBC_CORE_ENABLE)
+    data[4] = 0x02;
+#    endif
+
+#    ifdef VIAL_ENABLE
+    /* Vial 版: ロック中は入力の状態を返さない (マトリクステスターと同じ扱い) */
+    if (!vial_unlocked) {
+        data[4] |= 0x80;
+        if (cmd == GBC24_VIEWER_CMD_STATE) {
+            return true;
+        }
+    }
+#    endif
+
+    if (cmd == GBC24_VIEWER_CMD_STATE) {
+        for (uint8_t r = 0; r < MATRIX_ROWS; r++) {
+            data[5 + r] = (uint8_t)matrix_get_row(r);
+        }
+        data[10] = (uint8_t)layer_state;
+        data[11] = (uint8_t)default_layer_state;
+        data[12] = get_mods();
+        data[13] = viewer_enc[0];
+        data[14] = viewer_enc[1];
+#    if defined(TAP_DANCE_ENABLE) && defined(VIAL_TAP_DANCE_ENTRIES)
+        /* 進行中 (タップ回数が 1 以上) のタップダンスを 1 つ返す。
+         * タップダンスが無効の構成ではこのブロックごとなくなる。 */
+        for (uint8_t i = 0; i < VIAL_TAP_DANCE_ENTRIES; i++) {
+            const tap_dance_state_t *st = &tap_dance_actions[i].state;
+            if (st->count) {
+                data[22] = i + 1;
+                data[23] = (st->count > 63 ? 63 : st->count) | (st->pressed << 6) | (st->finished << 7);
+                break;
+            }
+        }
+#    endif
+#    if defined(JOYSTICK_ENABLE)
+        joy_viewer_state(data + GBC24_VIEWER_POINTING_OFFSET_STATE);
+#    elif defined(GBC_CORE_ENABLE)
+        gbc_viewer_state(data + GBC24_VIEWER_POINTING_OFFSET_STATE);
+#    endif
+    } else if (cmd == GBC24_VIEWER_CMD_INFO) {
+        data[5]  = VIEWER_MCU;
+        data[6]  = VIEWER_F_OLED | VIEWER_F_TD | VIEWER_F_OSM | VIEWER_F_AML;
+        data[7]  = VIEWER_DATE2(2);
+        data[8]  = VIEWER_DATE2(5);
+        data[9]  = VIEWER_DATE2(8);
+        data[10] = VIEWER_DATE2(11);
+        data[11] = VIEWER_DATE2(14);
+#    if defined(JOYSTICK_ENABLE)
+        joy_viewer_info(data + GBC24_VIEWER_POINTING_OFFSET_INFO);
+#    elif defined(GBC_CORE_ENABLE)
+        gbc_viewer_info(data + GBC24_VIEWER_POINTING_OFFSET_INFO);
+#    endif
+    } else {
+#    if defined(JOYSTICK_ENABLE)
+        joy_viewer_config(data + GBC24_VIEWER_POINTING_OFFSET_CONFIG);
+#    elif defined(GBC_CORE_ENABLE)
+        gbc_viewer_config(data + GBC24_VIEWER_POINTING_OFFSET_CONFIG);
+#    endif
+    }
+    return true;
+}
+
+void raw_hid_receive_kb(uint8_t *data, uint8_t length);
+void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
+    if (!gbc24_viewer_fill(data, length)) {
+        data[0] = id_unhandled;
+    }
+}
+
+bool via_command_kb(uint8_t *data, uint8_t length);
+bool via_command_kb(uint8_t *data, uint8_t length) {
+    if (!gbc24_viewer_fill(data, length)) {
+        return false;
+    }
+    raw_hid_send(data, length);
+    return true;
+}
+_Static_assert(MATRIX_ROWS == 5 && MATRIX_COLS <= 8, "GBC24 Viewer: matrix must fit data[5..9]");
+#endif /* GBC24_VIEWER_ACTIVE */
+
 bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
+#ifdef GBC24_VIEWER_ACTIVE
+    /* ダイヤルの回転はエンコーダーマップ経由のキーイベントとして届く
+     * (位置が KEYLOC_ENCODER_CW / CCW)。押下側だけを数える。 */
+    if (record->event.pressed) {
+        if (record->event.key.row == KEYLOC_ENCODER_CW) viewer_enc[0]++;
+        if (record->event.key.row == KEYLOC_ENCODER_CCW) viewer_enc[1]++;
+    }
+#endif
     if (!process_record_user(keycode, record)) {
         return false;
     }

@@ -163,6 +163,10 @@ typedef enum {
 typedef struct {
     bool have_ball;      // PMW3360 の初期化に成功した
 
+    // センサーの累計移動量 (入力表示アプリ向け。0〜65535 で一周する)
+    uint16_t total_x;
+    uint16_t total_y;
+
     gbc_motion_t motion; // センサからの未処理の移動量 (レポート間隔ごとに消費)
 
     uint8_t cpi_value;
@@ -222,6 +226,13 @@ bool gbc_process_record(uint16_t keycode, keyrecord_t *record);
 /// scroll div, scroll snap, auto mouse, aml timeout, eeprom).
 /// Only characters that are identical on US and JIS layouts are used.
 void gbc_send_status(void);
+
+/// gbc_viewer_state / gbc_viewer_config write current state (6 bytes) /
+/// settings (8 bytes) for the input viewer application to p.
+/// See "GBC24 Viewer プロトコル" in gbc24.h for the layout.
+void gbc_viewer_state(uint8_t *p);
+void gbc_viewer_config(uint8_t *p);
+void gbc_viewer_info(uint8_t *p); // ranges of settings (12 bytes)
 
 /// gbc_get_scroll_mode gets current scroll mode.
 bool gbc_get_scroll_mode(void);

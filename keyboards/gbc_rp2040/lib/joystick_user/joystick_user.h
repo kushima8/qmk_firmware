@@ -103,4 +103,12 @@ joy_cal_status_t joy_cal_status(void);
  */
 void    joy_send_status(void);
 
+/* ---- 入力表示アプリ (GBC24 Viewer) 向けの状態出力 ----
+ * p から始まる領域に、現在の状態 (6 バイト) / 設定 (18 バイト) / 設定値の範囲 を書き込む。
+ * 並びは gbc24.h の「GBC24 Viewer プロトコル」を参照。
+ */
+void    joy_viewer_state(uint8_t *p);
+void    joy_viewer_config(uint8_t *p);
+void    joy_viewer_info(uint8_t *p);   /* 設定値の範囲 (14 バイト) */
+
 #endif /* JOYSTICK_ENABLE */

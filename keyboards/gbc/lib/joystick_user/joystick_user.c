@@ -19,6 +19,8 @@
 #ifdef JOYSTICK_ENABLE
 
 #include <stdlib.h>          /* abs */
+#include <stddef.h>          /* offsetof (joy_viewer_config) */
+#include <string.h>          /* memcpy (joy_viewer_config) */
 #include "quantum.h"
 #include "analog.h"
 #include "host.h"
@@ -282,6 +284,9 @@ static struct {
     uint16_t   cal_min_x, cal_max_x;
     uint16_t   cal_min_y, cal_max_y;
     uint16_t   cal_prev_cx, cal_prev_cy; /* 開始前の中心 (失敗時に戻す) */
+
+    /* 最後に読んだ ADC 生値 (入力表示アプリ向け。joy_viewer_state() が使う) */
+    uint16_t   raw_x, raw_y;
 } joy = {
     .mode            = JOY_MODE_DIGITAL,
     .x_center        = JOY_ADC_CENTER_DEFAULT,
@@ -1034,6 +1039,8 @@ void joy_task(void) {
 
     uint16_t x = analogReadPin(JOY_X_PIN);
     uint16_t y = analogReadPin(JOY_Y_PIN);
+    joy.raw_x  = x;
+    joy.raw_y  = y;
 
     /* キャリブレーション中は通常の入力処理を止める (回している間に
      * 方向キーやマウス移動が出ないように)。 */
@@ -1049,6 +1056,45 @@ void joy_task(void) {
         default: break;
     }
 }
+
+/* ============================================================
+ * 入力表示アプリ (GBC24 Viewer) 向けの状態出力
+ * 並びは gbc24.h の「GBC24 Viewer プロトコル」を参照。
+ * ============================================================ */
+
+void joy_viewer_state(uint8_t *p) {
+    p[0] = (uint8_t)joy.mode | (uint8_t)(joy_cal_status() << 4);
+    p[1] = (uint8_t)joy.last_dir;
+    /* ADC 生値をそのまま返す (倒し量への換算は PC 側。フラッシュ節約のため) */
+    memcpy(p + 2, &joy.raw_x, 4);
+}
+
+void joy_viewer_config(uint8_t *p) {
+    p[0] = (uint8_t)joy.mode;
+    p[1] = joy.mouse_speed_max;
+    p[2] = joy.dz_digital;
+    p[3] = joy.dz_mouse;
+    p[4] = joy.dz_analog;
+    p[5] = (uint8_t)(joy.cal_saved | (joy.cal_span_saved << 1) | (joy.cal_result << 4));
+    /* 中心 2 個、距離 4 個は構造体の中で uint16_t が連続して並んでいる
+     * (AVR / RP2040 ともリトルエンディアン) ので、まとめてコピーする。 */
+    memcpy(p + 6, &joy.x_center, 4);
+    memcpy(p + 10, &joy.span_xn, 8);
+}
+
+void joy_viewer_info(uint8_t *p) {
+    static const uint8_t PROGMEM info[] = {
+        JOY_MOUSE_SPEED_MIN, JOY_MOUSE_SPEED_MAX, JOY_MOUSE_SPEED_STEP, JOY_MOUSE_SPEED_DEFAULT,
+        JOY_DZ_DIGITAL_MIN,  JOY_DZ_DIGITAL_MAX,  JOY_DZ_DIGITAL_DEFAULT,
+        JOY_DZ_MOUSE_MIN,    JOY_DZ_MOUSE_MAX,    JOY_DZ_MOUSE_DEFAULT,
+        JOY_DZ_ANALOG_MIN,   JOY_DZ_ANALOG_MAX,   JOY_DZ_ANALOG_DEFAULT,
+        JOY_DZ_STEP,
+    };
+    memcpy_P(p, info, sizeof(info));
+}
+_Static_assert(offsetof(__typeof__(joy), y_center) - offsetof(__typeof__(joy), x_center) == 2, "joy_viewer_config: center layout");
+_Static_assert(offsetof(__typeof__(joy), span_yp) - offsetof(__typeof__(joy), span_xn) == 6, "joy_viewer_config: span layout");
+_Static_assert(offsetof(__typeof__(joy), raw_y) - offsetof(__typeof__(joy), raw_x) == 2, "joy_viewer_state: raw layout");
 
 joy_mode_t joy_get_mode(void) {
     return joy.mode;

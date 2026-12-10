@@ -284,6 +284,9 @@ report_mouse_t pointing_device_driver_get_report(report_mouse_t rep) {
                 gbc.motion.x = add16(gbc.motion.x, d.x);
                 gbc.motion.y = add16(gbc.motion.y, d.y);
             }
+            // 入力表示アプリ向けの累計 (gbc_viewer_state() が使う)
+            gbc.total_x += (uint16_t)d.x;
+            gbc.total_y += (uint16_t)d.y;
 #ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
             // 自動マウスレイヤーの判定用 (auto_mouse_activation() が使う)
             aml.pend_x = aml_add(aml.pend_x, d.x);
@@ -420,6 +423,49 @@ void gbc_send_status(void) {
     // Trackball settings are written to EEPROM only by BALL_CFG_SAVE.
     send_string_P(is_config_saved() ? PSTR("eeprom          saved\n")
                                     : PSTR("eeprom          not saved, press BALL CFG SAVE\n"));
+}
+
+//////////////////////////////////////////////////////////////////////////////
+// State output for the input viewer application
+//
+// 並びは gbc24.h の「GBC24 Viewer プロトコル」を参照。
+
+void gbc_viewer_state(uint8_t *p) {
+    p[0] = (uint8_t)gbc.scroll_mode | (uint8_t)(gbc.have_ball << 2);
+#ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    p[0] |= (uint8_t)(get_auto_mouse_enable() << 1);
+#endif
+    memcpy(p + 2, &gbc.total_x, 4); // total_x, total_y (little endian)
+}
+
+void gbc_viewer_config(uint8_t *p) {
+    p[0] = gbc_get_cpi();
+    p[1] = gbc_get_scroll_div();
+    p[2] = (uint8_t)gbc_get_scrollsnap_mode();
+    p[3] = is_config_saved();
+#ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    uint16_t t = get_auto_mouse_timeout();
+    p[4]       = get_auto_mouse_enable();
+    p[5]       = get_auto_mouse_layer();
+    memcpy(p + 6, &t, 2);
+#endif
+}
+
+void gbc_viewer_info(uint8_t *p) {
+    p[0] = CPI_DEFAULT;
+    p[1] = CPI_MAX;
+    p[2] = GBC_SCROLL_DIV_DEFAULT;
+    p[3] = SCROLL_DIV_MAX;
+#ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    p[4]  = (uint8_t)(AML_TIMEOUT_MIN & 0xFF);
+    p[5]  = (uint8_t)(AML_TIMEOUT_MIN >> 8);
+    p[6]  = (uint8_t)(AML_TIMEOUT_MAX & 0xFF);
+    p[7]  = (uint8_t)(AML_TIMEOUT_MAX >> 8);
+    p[8]  = (uint8_t)(AUTO_MOUSE_TIME & 0xFF);
+    p[9]  = (uint8_t)(AUTO_MOUSE_TIME >> 8);
+    p[10] = 50; // AML_I50 / AML_D50
+    p[11] = GBC_AML_ACTIVATE_DISTANCE;
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////////////
