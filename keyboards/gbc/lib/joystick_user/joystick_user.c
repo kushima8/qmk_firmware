@@ -269,6 +269,10 @@ static struct {
      * (bit0 上 / bit1 右 / bit2 下 / bit3 左。斜めでは 2 つ) */
     joy_dir_t  last_dir;
     uint8_t    last_dirs;
+    /* 方向キーをすべて離す予約 (joy_task() で離す)。キー処理 (process_record) の
+     * 途中で action_exec() を呼ぶと、QMK のタップ処理の待ちバッファが入れ子になり、
+     * タップ / ホールドのキーがあるとキーの取りこぼしや押しっぱなしが起きるため */
+    bool       dir_reset;
     int16_t    last_ax;       /* 解像度 > 8bit に対応するため int16_t */
     int16_t    last_ay;
 
@@ -895,7 +899,7 @@ static void process_analog(uint16_t x, uint16_t y) {
 
 static void cleanup_current_mode(void) {
     switch (joy.mode) {
-        case JOY_MODE_DIGITAL: release_last_dir();   break;
+        case JOY_MODE_DIGITAL: joy.dir_reset = true; break;   /* joy_task() で離す */
         case JOY_MODE_MOUSE:   stop_mouse();         break;
         case JOY_MODE_ANALOG:  reset_analog_axes();  break;
         default: break;
@@ -952,8 +956,7 @@ static void joy_cal_finish(uint8_t result) {
     joy.cal_done_at = timer_read();
     joy.cal_show    = true;
     /* 中心/可動域が変わったので次回ポーリングで必ず再評価させる */
-    joy.last_dir  = DIR_CENTER;
-    joy.last_dirs = 0;
+    joy.dir_reset = true;
     joy.last_ax  = JOY_JS_AXIS_MIN;
     joy.last_ay  = JOY_JS_AXIS_MIN;
     reset_mouse_accum();
@@ -1114,6 +1117,12 @@ void joy_task(void) {
         joy_cal_reset();
     }
 
+    /* キー処理で予約された方向キーの解放 (次の読み取りで判定し直して押し直す) */
+    if (joy.dir_reset) {
+        joy.dir_reset = false;
+        release_last_dir();
+    }
+
     uint16_t interval = (joy.cal_phase != JOY_CAL_PHASE_IDLE) ? JOY_POLL_INTERVAL_MS
                       : (joy.mode == JOY_MODE_MOUSE)  ? JOY_MOUSE_POLL_INTERVAL_MS
                       : (joy.mode == JOY_MODE_ANALOG) ? JOY_ANALOG_POLL_INTERVAL_MS
@@ -1248,7 +1257,7 @@ static void joy_dz_adjust(int8_t delta) {
     *p = (uint8_t)JOY_CLAMP(next, lo, hi);
 
     /* しきい値が変わったので次回ポーリングで必ず再評価・再送させる */
-    release_last_dir();
+    joy.dir_reset = true;
     joy.last_ax = JOY_JS_AXIS_MIN;
     joy.last_ay = JOY_JS_AXIS_MIN;
 
@@ -1305,7 +1314,7 @@ void joy_diag_key(uint8_t key) {
         }
         joy.diag_th = th;
     }
-    release_last_dir();
+    joy.dir_reset = true;
     joy_ee_mark_dirty();
 }
 
