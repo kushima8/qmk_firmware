@@ -153,6 +153,7 @@ void bootmagic_lite(void) {
  * (Mac の「英数」キー) を送って IME を自動で OFF にする。
  * ============================================================ */
 
+#ifndef GBC24_NO_CONFIG_SHOW
 static void send_config_status(void) {
     /* 押下中の修飾キーがあると大文字化・ショートカット化するため一時的に外す */
     const uint8_t mods     = get_mods();
@@ -178,6 +179,7 @@ static void send_config_status(void) {
     set_oneshot_mods(osm_mods);
     send_keyboard_report();
 }
+#endif /* GBC24_NO_CONFIG_SHOW */
 
 /* ============================================================
  * QMK フック (キーボードレベル)
@@ -378,8 +380,16 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
         case JOY_DZ_UP:  joy_deadzone_up();              return false;
         case JOY_DZ_DN:  joy_deadzone_down();            return false;
         case JOY_DZ_RST: joy_deadzone_reset();           return false;
+        case JOY_DIAG:
+        case JOY_TH_UP:
+        case JOY_TH_DN:
+        case JOY_TH_RST: joy_diag_key((uint8_t)(keycode - JOY_DIAG)); return false;
 #endif
+#ifndef GBC24_NO_CONFIG_SHOW
         case CONFIG_SHOW: send_config_status();          return false;
+#else
+        case CONFIG_SHOW: return false;   /* この構成には入れていない (gbc24.h の GBC24_NO_CONFIG_SHOW) */
+#endif
         default: break;
     }
     return true;

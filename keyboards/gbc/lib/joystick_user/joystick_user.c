@@ -126,6 +126,23 @@
 #define JOY_DEAD_DIGITAL       ((int16_t)((int32_t)JOY_NORM_FULL * joy.dz_digital / 100))
 #define JOY_DIGITAL_HYST       ((int16_t)((int32_t)JOY_NORM_FULL * JOY_DIGITAL_HYST_PCT / 100))
 #define JOY_DEAD_MOUSE         ((uint16_t)((int32_t)JOY_NORM_FULL * joy.dz_mouse / 100))
+
+/* --- 斜め入力 (デジタルモード、実行時可変) ---
+ *   オフ : 押すのは常に 1 方向 (大きく倒れているほうの軸。従来の 4 方向)
+ *   角度 : 45° ずつ 8 分割。まっすぐから 22.5° 傾けると斜め (倒す深さに関係なく一定、調整なし)
+ *   軸別 : もう一方の軸の倒し量が斜めしきい値 (可動域の %) を超えたら、その方向も押す
+ * 斜めでは今の方向を押したまま、もう一方の方向を追加で押す (↑ → ↑+→)。
+ * 入力が始まる位置 (デッドゾーン) は斜め入力の設定に関係なく共通。
+ * 境目での入れ替わりを防ぐため、追加の方向も JOY_DIGITAL_HYST の余裕を持つ
+ * (しきい値を超えたら押し、しきい値より JOY_DIGITAL_HYST だけ下がるまで離さない)。
+ */
+#define JOY_DIAG_TH_MIN             10
+#define JOY_DIAG_TH_MAX             50
+#define JOY_DIAG_TH_DEFAULT         25
+#define JOY_DIAG_TH_STEP             1
+/* 正規化スケールでの斜めしきい値 (JOY_NORM_FULL × % / 100 を 16bit で近似: × 41 / 4 = × 10.25) */
+#define JOY_DIAG_TH_NORM       ((int16_t)(((uint16_t)joy.diag_th * 41) >> 2))
+_Static_assert(JOY_NORM_FULL == 1024, "JOY_DIAG_TH_NORM / 角度の判定は JOY_NORM_FULL = 1024 を前提にしている");
 #define JOY_DEAD_ANALOG        ((int16_t)((int32_t)JOY_JS_AXIS_MAX * joy.dz_analog / 100))
 
 /* --- マウス最大速度 --- */
@@ -243,8 +260,15 @@ static struct {
     bool       ee_dirty;
     uint16_t   ee_dirty_at;
 
-    /* 冗長な HID レポートを避けるための前回値 */
+    /* 斜め入力 (JOY_DIAG_*) と斜めしきい値 (%) */
+    uint8_t    diag;
+    uint8_t    diag_th;
+
+    /* 冗長な HID レポートを避けるための前回値。
+     * last_dir は主の方向 (大きく倒れているほうの軸)、last_dirs は押している方向の印
+     * (bit0 上 / bit1 右 / bit2 下 / bit3 左。斜めでは 2 つ) */
     joy_dir_t  last_dir;
+    uint8_t    last_dirs;
     int16_t    last_ax;       /* 解像度 > 8bit に対応するため int16_t */
     int16_t    last_ay;
 
@@ -303,7 +327,10 @@ static struct {
     .dz_analog       = JOY_DZ_ANALOG_DEFAULT,
     .ee_dirty        = false,
     .ee_dirty_at     = 0,
+    .diag            = JOY_DIAG_OFF,
+    .diag_th         = JOY_DIAG_TH_DEFAULT,
     .last_dir        = DIR_CENTER,
+    .last_dirs       = 0,
     .last_ax         = 0,
     .last_ay         = 0,
     .mouse_acc_x     = 0,
@@ -319,9 +346,18 @@ static struct {
  *
  * 4 バイト目は下位 6bit がマウス最大速度 (1〜50)、上位 2bit が入力モード。
  * 旧ファームの保存データは上位 2bit が 0 (= デジタル) なので、そのまま読める。
+ *
+ * 斜め入力は eeconfig_user に空きがないため、キャリブレーション用の領域
+ * (EEPROM 末尾の JOY_CAL_EEPROM_SIZE バイト) の空き 1 バイトに書く
+ * (JOY_DIAG_EE_ADDR。下位 2bit が斜め入力、上位 6bit が斜めしきい値 %)。
+ * キャリブレーションのリセットは先頭の magic だけを消すので、ここは消えない。
+ * EEPROM 初期化 (EE_CLR など) では eeconfig_user が 0 になるので、
+ * eeconfig_user が無効なときはこのバイトも読まず既定値 (オフ・25%) を使う。
+ * 未書き込み (0xFF) や範囲外も既定値のまま。
  * ============================================================ */
 
 #define JOY_EE_SAVE_DELAY_MS   2000
+#define JOY_DIAG_EE_ADDR       ((uint8_t *)(JOY_CAL_EEPROM_ADDR + 14))   /* joy_cal_ee_t (14 バイト) の直後 */
 
 typedef union {
     uint32_t raw;
@@ -344,6 +380,13 @@ static void joy_ee_load(void) {
     /* 未初期化 (0x00 / 0xFF) や範囲外は既定値のまま使う */
     if (c.dz_digital >= JOY_DZ_DIGITAL_MIN && c.dz_digital <= JOY_DZ_DIGITAL_MAX) {
         joy.dz_digital = c.dz_digital;
+        /* 斜め入力 (eeconfig_user が有効なときだけ読む。EE_CLR 後は既定値) */
+        uint8_t d  = eeprom_read_byte(JOY_DIAG_EE_ADDR);
+        uint8_t th = d >> 2;
+        if ((d & 3) < JOY_DIAG_COUNT && th >= JOY_DIAG_TH_MIN && th <= JOY_DIAG_TH_MAX) {
+            joy.diag    = d & 3;
+            joy.diag_th = th;
+        }
     }
     if (c.dz_mouse >= JOY_DZ_MOUSE_MIN && c.dz_mouse <= JOY_DZ_MOUSE_MAX) {
         joy.dz_mouse = c.dz_mouse;
@@ -382,6 +425,7 @@ static void joy_ee_flush(void) {
                                  ((uint8_t)joy.mode << JOY_EE_MODE_SHIFT)),
     };
     eeconfig_update_user(c.raw);
+    eeprom_update_byte(JOY_DIAG_EE_ADDR, (uint8_t)(joy.diag | (joy.diag_th << 2)));
 }
 
 /* ============================================================
@@ -435,6 +479,7 @@ typedef struct {
     uint16_t cx, cy;
     uint16_t xmin, xmax, ymin, ymax;
 } __attribute__((packed)) joy_cal_ee_t;
+_Static_assert(sizeof(joy_cal_ee_t) == 14 && JOY_CAL_EEPROM_SIZE >= 15, "joy_cal_ee_t の直後に斜め入力の 1 バイトを置く");
 
 /* 既定の端 (config.h) から、ADC 中央を中心と仮定したときの 4 方向の可動域の最小値。
  * 妥当性判定の基準に使う。 */
@@ -537,11 +582,20 @@ static void send_dir_key(joy_dir_t dir, bool pressed) {
     action_exec(MAKE_KEYEVENT(pos.row, pos.col, pressed));
 }
 
-static void release_last_dir(void) {
-    if (joy.last_dir != DIR_CENTER) {
-        send_dir_key(joy.last_dir, false);
-        joy.last_dir = DIR_CENTER;
+#define DIR_BIT(d) ((uint8_t)(1 << ((d) - 1)))
+
+/* 印 (DIR_BIT の組み合わせ) の方向をまとめて押す / 離す */
+static void send_dir_keys(uint8_t dirs, bool pressed) {
+    for (uint8_t d = DIR_N; d < DIR_COUNT; d++) {
+        if (dirs & DIR_BIT(d)) send_dir_key((joy_dir_t)d, pressed);
     }
+}
+
+/* 押している方向をすべて離す */
+static void release_last_dir(void) {
+    send_dir_keys(joy.last_dirs, false);
+    joy.last_dirs = 0;
+    joy.last_dir  = DIR_CENTER;
 }
 
 static void reset_analog_axes(void) {
@@ -625,7 +679,7 @@ static inline int16_t scale_axis(int32_t delta, uint16_t span_neg, uint16_t span
 }
 
 /* ============================================================
- * デジタルモード: 4方向判定 + 仮想キー送信
+ * デジタルモード: 方向判定 (4 方向 + 斜め入力) + 仮想キー送信
  * ============================================================ */
 
 /* 指定した方向への倒し量 (正規化スケール、反対向きなら負) */
@@ -639,14 +693,8 @@ static int16_t dir_component(joy_dir_t dir, int16_t nx, int16_t ny) {
     }
 }
 
-static joy_dir_t compute_direction(uint16_t x, uint16_t y) {
-    int16_t dx = (int16_t)x - (int16_t)joy.x_center;
-    int16_t dy = (int16_t)y - (int16_t)joy.y_center;
-
-    /* 方向ごとの可動域で正規化 (どの方向も倒し切りで JOY_NORM_FULL) */
-    int16_t nx = joy_norm_axis(dx, joy.span_xn, joy.span_xp);
-    int16_t ny = joy_norm_axis(dy, joy.span_yn, joy.span_yp);
-
+/* 主の方向 (大きく倒れているほうの軸) を決める。斜め入力オフのときはこれだけを押す */
+static joy_dir_t compute_direction(int16_t nx, int16_t ny) {
     /* センター判定: 倒した距離で判定 (円形デッドゾーン、斜めも同じ距離で反応)。
      * 入力中は発火点より JOY_DIGITAL_HYST だけ内側に戻すまで離さない。
      */
@@ -677,16 +725,52 @@ static joy_dir_t compute_direction(uint16_t x, uint16_t y) {
     return cand;
 }
 
+/* 押す方向の印 (bit0 上 / bit1 右 / bit2 下 / bit3 左) を決める。
+ * 主の方向に加えて、斜め入力オンなら、もう一方の軸の倒し量で追加の方向を決める。
+ *   角度 : もう一方の軸 >= 主の軸 × tan(22.5°)   (まっすぐから 22.5° 以上傾けたら斜め)
+ *   軸別 : もう一方の軸 >= 斜めしきい値
+ * 押している追加の方向は、しきい値より JOY_DIGITAL_HYST だけ下がるまで離さない。
+ * 主の方向が上下と左右で入れ替わっても (↗ で ↑ 主 → → 主)、押している 2 方向は
+ * そのまま続くので、キーが一瞬離れることはない。
+ */
+static uint8_t compute_dirs(uint16_t x, uint16_t y) {
+    int16_t dx = (int16_t)x - (int16_t)joy.x_center;
+    int16_t dy = (int16_t)y - (int16_t)joy.y_center;
+
+    /* 方向ごとの可動域で正規化 (どの方向も倒し切りで JOY_NORM_FULL) */
+    int16_t nx = joy_norm_axis(dx, joy.span_xn, joy.span_xp);
+    int16_t ny = joy_norm_axis(dy, joy.span_yn, joy.span_yp);
+
+    joy_dir_t pri = compute_direction(nx, ny);
+    joy.last_dir  = pri;
+    if (pri == DIR_CENTER) return 0;
+
+    uint8_t dirs = DIR_BIT(pri);
+    if (joy.diag != JOY_DIAG_OFF) {
+        bool      vert  = (pri == DIR_N || pri == DIR_S);
+        int16_t   minor = vert ? nx : ny;   /* もう一方の軸 */
+        int16_t   major = vert ? ny : nx;   /* 主の軸 */
+        joy_dir_t sec   = vert ? (minor > 0 ? DIR_E : DIR_W) : (minor > 0 ? DIR_N : DIR_S);
+        /* 角度: 主の軸 × tan(22.5°) (= × 106 / 256。|主の軸| は最大 2048 なので / 4 してから掛けて 16bit に収める) */
+        int16_t   th    = (joy.diag == JOY_DIAG_ANGLE)
+                            ? (int16_t)(((uint16_t)abs(major) >> 2) * 106 >> 6)
+                            : JOY_DIAG_TH_NORM;
+        if (joy.last_dirs & DIR_BIT(sec)) th -= JOY_DIGITAL_HYST;
+        if (abs(minor) >= th) dirs |= DIR_BIT(sec);
+    }
+    return dirs;
+}
+
 static void process_digital(uint16_t x, uint16_t y) {
     reset_analog_axes();
 
-    joy_dir_t dir = compute_direction(x, y);
-    if (dir == joy.last_dir) return;
+    uint8_t dirs = compute_dirs(x, y);
+    if (dirs == joy.last_dirs) return;
 
-    /* 前方向を離してから新方向を押す */
-    send_dir_key(joy.last_dir, false);
-    send_dir_key(dir, true);
-    joy.last_dir = dir;
+    /* 離れた方向を先に離してから、新しく加わった方向を押す */
+    send_dir_keys(joy.last_dirs & (uint8_t)~dirs, false);
+    send_dir_keys(dirs & (uint8_t)~joy.last_dirs, true);
+    joy.last_dirs = dirs;
 }
 
 /* ============================================================
@@ -868,7 +952,8 @@ static void joy_cal_finish(uint8_t result) {
     joy.cal_done_at = timer_read();
     joy.cal_show    = true;
     /* 中心/可動域が変わったので次回ポーリングで必ず再評価させる */
-    joy.last_dir = DIR_CENTER;
+    joy.last_dir  = DIR_CENTER;
+    joy.last_dirs = 0;
     joy.last_ax  = JOY_JS_AXIS_MIN;
     joy.last_ay  = JOY_JS_AXIS_MIN;
     reset_mouse_accum();
@@ -1064,7 +1149,7 @@ void joy_task(void) {
 
 void joy_viewer_state(uint8_t *p) {
     p[0] = (uint8_t)joy.mode | (uint8_t)(joy_cal_status() << 4);
-    p[1] = (uint8_t)joy.last_dir;
+    p[1] = joy.last_dirs;   /* 版 2: 押している方向の印 (bit0 上 / bit1 右 / bit2 下 / bit3 左) */
     /* ADC 生値をそのまま返す (倒し量への換算は PC 側。フラッシュ節約のため) */
     memcpy(p + 2, &joy.raw_x, 4);
 }
@@ -1080,6 +1165,8 @@ void joy_viewer_config(uint8_t *p) {
      * (AVR / RP2040 ともリトルエンディアン) ので、まとめてコピーする。 */
     memcpy(p + 6, &joy.x_center, 4);
     memcpy(p + 10, &joy.span_xn, 8);
+    p[18] = joy.diag;
+    p[19] = joy.diag_th;
 }
 
 void joy_viewer_info(uint8_t *p) {
@@ -1089,6 +1176,7 @@ void joy_viewer_info(uint8_t *p) {
         JOY_DZ_MOUSE_MIN,    JOY_DZ_MOUSE_MAX,    JOY_DZ_MOUSE_DEFAULT,
         JOY_DZ_ANALOG_MIN,   JOY_DZ_ANALOG_MAX,   JOY_DZ_ANALOG_DEFAULT,
         JOY_DZ_STEP,
+        JOY_DIAG_TH_MIN,     JOY_DIAG_TH_MAX,     JOY_DIAG_TH_DEFAULT, JOY_DIAG_TH_STEP,
     };
     memcpy_P(p, info, sizeof(info));
 }
@@ -1187,6 +1275,41 @@ void joy_deadzone_reset(void) {
 }
 
 /* ============================================================
+ * 斜め入力 (JOY_DIAG / JOY_TH_UP / JOY_TH_DN / JOY_TH_RST)
+ *   JOY_DIAG  : デジタルモードのときだけ有効。オフ → 角度 → 軸別 → オフ
+ *   JOY_TH_*  : 軸別のときだけ有効。斜めしきい値を 1% ずつ増減 / 既定値に戻す
+ * どれも、押していた方向をいったん離し、次の読み取りで判定し直す。
+ * ============================================================ */
+
+uint8_t joy_get_diag(void) {
+    return joy.diag;
+}
+
+uint8_t joy_get_diag_th(void) {
+    return joy.diag_th;
+}
+
+void joy_diag_key(uint8_t key) {
+    if (joy.mode != JOY_MODE_DIGITAL) return;
+    if (key == JOY_DIAG_KEY_CYCLE) {
+        joy.diag = (joy.diag + 1 < JOY_DIAG_COUNT) ? joy.diag + 1 : JOY_DIAG_OFF;
+    } else {
+        if (joy.diag != JOY_DIAG_AXIS) return;
+        uint8_t th = joy.diag_th;
+        if (key == JOY_DIAG_KEY_TH_UP) {
+            if (th < JOY_DIAG_TH_MAX) th += JOY_DIAG_TH_STEP;
+        } else if (key == JOY_DIAG_KEY_TH_DOWN) {
+            if (th > JOY_DIAG_TH_MIN) th -= JOY_DIAG_TH_STEP;
+        } else {
+            th = JOY_DIAG_TH_DEFAULT;
+        }
+        joy.diag_th = th;
+    }
+    release_last_dir();
+    joy_ee_mark_dirty();
+}
+
+/* ============================================================
  * 設定値のテキスト出力 (CONFIG_SHOW キー用)
  *
  * snprintf を使うとフラッシュを 1KB 以上消費するため、10 進変換は自前で行う。
@@ -1205,9 +1328,15 @@ static void joy_send_dec(uint16_t v) {
     send_string(buf + i);
 }
 
+/* 項目名を送り、16 桁目まで空白で埋める (値の位置をそろえる。項目名ごとに空白を持たずに済む) */
+static void joy_send_label(const char *label) {
+    send_string_P(label);
+    for (uint8_t n = (uint8_t)strlen_P(label); n < 16; n++) send_char(' ');
+}
+
 /* デッドゾーン 1 行分。現在のモードの行には "<- current" を付ける */
 static void joy_send_dz_line(const char *label, uint8_t value, bool current) {
-    send_string_P(label);
+    joy_send_label(label);
     joy_send_dec(value);
     send_string_P(current ? PSTR("%   <- current\n") : PSTR("%\n"));
 }
@@ -1215,6 +1344,8 @@ static void joy_send_dz_line(const char *label, uint8_t value, bool current) {
 /* 出力形式 (項目名は 16 桁で揃える、行頭字下げなし、最終行も改行):
  *   GBC24 joystick
  *   mode            mouse
+ *   diagonal        axis
+ *   diag threshold  25%
  *   mouse speed     15 / 50
  *   deadzone digi   54%
  *   deadzone mouse  24%   <- current
@@ -1235,7 +1366,7 @@ static void joy_send_dec4(uint16_t a, uint16_t b, uint16_t c, uint16_t d) {
 void joy_send_status(void) {
     send_string_P(PSTR("GBC24 joystick\n"));
 
-    send_string_P(PSTR("mode            "));
+    joy_send_label(PSTR("mode"));
     switch (joy.mode) {
         case JOY_MODE_DIGITAL: send_string_P(PSTR("digi\n"));    break;
         case JOY_MODE_MOUSE:   send_string_P(PSTR("mouse\n"));   break;
@@ -1243,26 +1374,33 @@ void joy_send_status(void) {
         default:               send_string_P(PSTR("unknown\n")); break;
     }
 
-    send_string_P(PSTR("mouse speed     "));
+    joy_send_label(PSTR("diagonal"));
+    send_string_P(joy.diag == JOY_DIAG_ANGLE ? PSTR("angle\n") : joy.diag == JOY_DIAG_AXIS ? PSTR("axis\n") : PSTR("off\n"));
+    joy_send_dz_line(PSTR("diag threshold"), joy.diag_th, false);
+
+    joy_send_label(PSTR("mouse speed"));
     joy_send_dec(joy.mouse_speed_max);
     send_string_P(PSTR(" / "));
     joy_send_dec(JOY_MOUSE_SPEED_MAX);
     send_string_P(PSTR("\n"));
 
-    joy_send_dz_line(PSTR("deadzone digi   "), joy.dz_digital, joy.mode == JOY_MODE_DIGITAL);
-    joy_send_dz_line(PSTR("deadzone mouse  "), joy.dz_mouse,   joy.mode == JOY_MODE_MOUSE);
-    joy_send_dz_line(PSTR("deadzone analog "), joy.dz_analog,  joy.mode == JOY_MODE_ANALOG);
+    joy_send_dz_line(PSTR("deadzone digi"),   joy.dz_digital, joy.mode == JOY_MODE_DIGITAL);
+    joy_send_dz_line(PSTR("deadzone mouse"),  joy.dz_mouse,   joy.mode == JOY_MODE_MOUSE);
+    joy_send_dz_line(PSTR("deadzone analog"), joy.dz_analog,  joy.mode == JOY_MODE_ANALOG);
 
     /* キャリブレーション: 中心 (x y)、端 (xmin xmax ymin ymax)、span (x- x+ y- y+)、状態 */
-    send_string_P(PSTR("center          "));
+    joy_send_label(PSTR("center"));
     joy_send_dec(joy.x_center);
     send_string_P(PSTR(" "));
     joy_send_dec(joy.y_center);
-    send_string_P(PSTR("\nrange           "));
+    send_string_P(PSTR("\n"));
+    joy_send_label(PSTR("range"));
     joy_send_dec4(joy.x_min, joy.x_max, joy.y_min, joy.y_max);
-    send_string_P(PSTR("\nspan            "));
+    send_string_P(PSTR("\n"));
+    joy_send_label(PSTR("span"));
     joy_send_dec4(joy.span_xn, joy.span_xp, joy.span_yn, joy.span_yp);
-    send_string_P(PSTR("\ncalib           "));
+    send_string_P(PSTR("\n"));
+    joy_send_label(PSTR("calib"));
     if (joy.cal_phase != JOY_CAL_PHASE_IDLE) {
         send_string_P(PSTR("running\n"));
     } else {
@@ -1277,8 +1415,8 @@ void joy_send_status(void) {
     }
 
     /* 変更から EEPROM 書き込みまで 2 秒の遅延があるため、その間は auto saving */
-    send_string_P(joy.ee_dirty ? PSTR("eeprom          auto saving\n")
-                               : PSTR("eeprom          saved\n"));
+    joy_send_label(PSTR("eeprom"));
+    send_string_P(joy.ee_dirty ? PSTR("auto saving\n") : PSTR("saved\n"));
 }
 
 #endif /* JOYSTICK_ENABLE */

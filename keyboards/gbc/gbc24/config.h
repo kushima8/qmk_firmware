@@ -278,4 +278,4 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
  * 4 構成 (QMK/Vial x AVR/RP2040) 共通。AVR 版のフラッシュ節約のため。 */
 #define OLED_FONT_H "keyboards/gbc/gbc24/gbc24_font.c"
 #define OLED_FONT_START 0x20
-#define OLED_FONT_END 0x7E
+#define OLED_FONT_END 0x74

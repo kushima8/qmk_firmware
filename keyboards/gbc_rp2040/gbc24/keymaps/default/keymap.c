@@ -119,6 +119,9 @@ static void oled_write_tag_u8(char tag, uint8_t v) {
 }
 
 #ifdef JOYSTICK_ENABLE
+/* 斜め入力ごとのデジタルモードの表示 (JOY_DIAG_OFF / ANGLE / AXIS の順、5 バイトずつ) */
+static const char diag_names[] PROGMEM = "DIGI\0DIGA\0DIGT";
+
 static void oled_render_joystick(void) {
     oled_write_ln_P(PSTR(""), false);
     oled_write_ln_P(PSTR("JOY"), false);
@@ -127,7 +130,8 @@ static void oled_render_joystick(void) {
     oled_write_ln_P(PSTR(""), false);
     switch (joy_get_mode()) {
         case JOY_MODE_DIGITAL:
-            oled_write_ln_P(PSTR("DIGI"), false);
+            /* 斜め入力: オフ DIGI / 角度 DIGA / 軸別 DIGT */
+            oled_write_ln_P(diag_names + joy_get_diag() * 5, false);
             break;
         case JOY_MODE_MOUSE:
             oled_write_ln_P(PSTR("MOUS"), false);
@@ -137,6 +141,10 @@ static void oled_render_joystick(void) {
             break;
         default: break;
     }
+    /* 軸別のときだけ斜めしきい値 (%) の行を出す ("T:25")。
+     * 出さないときは最後に空行を 1 行足し、行数をそろえて古い表示を残さない */
+    bool th_line = joy_get_mode() == JOY_MODE_DIGITAL && joy_get_diag() == JOY_DIAG_AXIS;
+    if (th_line) oled_write_tag_u8('T', joy_get_diag_th());
     /* マウス速度は常に表示 (JOY_SPD_UP/DN の効果をどのモードでも確認可能) */
     oled_write_tag_u8('S', joy_get_mouse_speed());
     /* 現在のモードのデッドゾーン (%) */
@@ -157,6 +165,7 @@ static void oled_render_joystick(void) {
     oled_write_ln_P(l1, false);
     oled_write_ln_P(l2, false);
     oled_write_ln_P(l3, false);
+    if (!th_line) oled_write_ln_P(PSTR(""), false);
 }
 #endif
 
